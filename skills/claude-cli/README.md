@@ -1,17 +1,55 @@
-# Ask Claude Code about a trusted project
+# Claude Code: ask about a trusted project
 
-`claude-cli__ask(prompt)` follows [Anthropic’s programmatic usage guide](https://code.claude.com/docs/en/headless#basic-usage): run `claude -p` and return its text output. ZeroClaw passes `argv = ["claude", "-p", "--", "{{prompt}}"]`. The `--` ends option parsing so a question beginning with a dash is still a positional argument. No shell or extra flags input is needed. Do not put secrets in the prompt; process arguments can be visible locally.
+Ask Claude Code a question about a trusted workspace using its configured tools. `claude-cli__ask(prompt)` returns the CLI’s text output. **This delegates a CLI run, not a read-only question.**
 
-The skill leaves model, effort, tools, permissions and session storage to the installed CLI. It does not auto-approve tools, force a permission mode, choose an account, or promise read-only access. A print-mode session may be recorded locally. Anthropic recommends considering `--bare` for CI, but it skips normal customizations and does not use the Claude subscription OAuth login. This skill is for an operator’s configured CLI, not a clean-room CI runner.
+## Before use
 
-**Only approve a run in a trusted workspace.** Headless Claude Code skips the workspace trust dialog: project hooks can run and MCP servers can connect at startup. The CLI can attach referenced files, use configured tools, read or change files, and send context to its provider. ZeroClaw approval is for the run, not for each downstream action. Name the intended workspace and sharing scope in the prompt; naming a path does not change the working directory or confine access. Use OS isolation if required. This is not a formal code review or a text-only tool.
+This community draft needs the [literal argument executor in ZeroClaw #12744](https://github.com/zeroclaw-labs/zeroclaw/pull/12744) on native Unix. It is not available from the registry yet. The intended command **after acceptance** is `zeroclaw skills install claude-cli`. Review [the instructions](SKILL.md) and [the executable manifest](SKILL.toml) before installing. The skill does not install or authenticate Claude Code.
 
-The skill allows up to one hour per invocation (`timeout_secs = 3600`). This is a wall-clock limit, not an inactivity timer. A shorter caller or channel turn limit can still end the run first. Timing out does not undo completed edits or external actions.
+Install a trusted `claude` launcher. In the **agent’s existing risk profile**, add the binding below. Replace `my_profile` and the path. If the table already exists, add just the key; keep other grants intact.
 
-## Trying this draft
+```toml
+[risk_profiles.my_profile.skill_executable_grants]
+claude-cli__ask = "/usr/local/bin/claude"
+```
 
-This is a proposed community skill, not a published install. It requires the literal `argv` executor from [ZeroClaw PR #12744](https://github.com/zeroclaw-labs/zeroclaw/pull/12744). Install `claude` on the ZeroClaw service’s trusted `PATH` and explicitly list `"claude"` in `allowed_commands`; a wildcard or a path-only grant does not authorize the bare name. Core rejects a launcher if its resolved filename differs from `claude` (for example, a symlink to a differently named script). Require one-time operator approval for `claude-cli__ask`; installing the package alone does not configure that approval. Use a CLI account and provider plan that support your intended use. The package neither installs a CLI nor provisions credentials.
+- **Upgrading from the earlier draft?** Configure this grant for the new build before first use. Listing `claude` in `allowed_commands`, even with `*`, does not grant execution. Seeing a tool listed does not mean it can launch.
+- **Check the installation.** Keep `claude` in the manifest. The [executor](https://github.com/zeroclaw-labs/zeroclaw/blob/79fcdbb2389085d61a614efee524fd9c6746c207/docs/book/src/tools/skills.md#pass-text-as-one-executable-argument) resolves the granted absolute path, not a `PATH` lookup. Its last component must be `claude`. A symlink may resolve to `claude`, `claude-1.2.3` or `1.2.3` (illustrative dotted versions), not an arbitrary alias. Trust the registered skill, launcher, target, directories, dependencies and updater; do not grant an installation the agent can replace. A path does not pin file contents. The key identifies a registered name, not a signed package; review replacements and updates before use.
+- **Approval is separate.** Require per-call approval for `claude-cli__ask` in supervised use. Confirm the task, workspace and material allowed to leave the machine. For mandatory prompts, add the tool name to `always_ask` in the parent `[risk_profiles.my_profile]` table, not inside the grants table. Preserve existing entries. The grant alone does not provide approval, and ZeroClaw does not approve each downstream CLI action.
 
-Example: “In the approved parser checkout, why does the empty-input test pass? Cite the implementation and test; do not edit files.” Check the citations against the checkout and check for changes. The result should arrive as the result of `claude-cli__ask`, not just chat text. The no-edit request is not an enforced restriction.
+## What runs
 
-**Permissions under discussion:** this draft declares executable, file read/write and network capabilities. Model requests and configured integrations can send data outside the workspace. The registry currently rejects `.toml` files and `shell_exec` combined with `web_fetch`; do not disable those checks to install this example.
+```toml
+argv = ["claude", "-p", "--", "{{prompt}}"]
+timeout_secs = 3600
+```
+
+This follows [Anthropic’s print-mode guide](https://code.claude.com/docs/en/headless#basic-usage). `--` ends option parsing so even a question starting with `--version` remains text. For Claude Code 2.1.332 the skill omits `--bare` to use the operator’s normal setup, not a minimal CI environment. Check the defaults for your installed version. The CLI chooses the model, tools, permissions and session storage.
+
+In that version, Claude starts in the agent’s workspace and skips the interactive workspace trust dialog in print mode. Review the actual checkout and configuration first: hooks may run, MCP servers may connect and `@file` references may attach content. Naming a path in the question does not select another working directory.
+
+ZeroClaw passes the prompt as one argument without a shell. Never put credentials in arguments; other local processes may see them. Calls are synchronous. The one-hour wall-clock limit is not an idle timer; the channel may stop waiting sooner. A timeout does not undo earlier actions.
+
+## Check one call
+
+Use a trusted, non-sensitive sample project with the named files. Example inputs for `claude-cli__ask`:
+
+```json
+{
+  "prompt": "In this approved sample workspace, explain why the empty-input test passes. Use only src/parser.rs and tests/parser.rs. Cite both files. Do not edit files."
+}
+```
+
+**Answer returned:** Verify the references in the tool result and inspect the tree for changes. A no-edit request is an instruction, not enforcement.
+
+**Launch denied:** Check the tool key, launcher and sandbox in the active profile. Do not broaden shell permissions.
+
+**CLI reports a login error:** The process started. Check the account available to the service user. The executor filters the environment; do not assume exported API keys are forwarded.
+
+## Access and registry status
+
+The two supported choices are explicit native execution without an OS sandbox and Bubblewrap. Native mode gives the CLI the service user’s access, not just the working directory. Do not use it with untrusted projects or requests. Bubblewrap requires the resolved executable, dependencies and agent workspace to be visible inside the sandbox. It adds no host mounts for the skill and blocks external networking, so do not expect an online provider reply. Do not retry with weaker protections.
+
+The draft declares `shell_exec` for launching the CLI and possible commands, `file_read` and `file_write` for project access and local state, and `web_fetch` to disclose outbound provider traffic. Configured tools can share additional context. These declarations do not confine the CLI.
+
+The registry’s [file policy](https://github.com/zeroclaw-labs/zeroclaw-skills/blob/20e92e0edb6f1fe24e4e116fdf00d7173f39c2a3/.github/workflows/security-scan.yml#L45-L71) excludes `SKILL.toml`. Its [permission checks](https://github.com/zeroclaw-labs/zeroclaw-skills/blob/20e92e0edb6f1fe24e4e116fdf00d7173f39c2a3/.github/workflows/security-scan.yml#L419-L457) also block `shell_exec` with `web_fetch` and `shell_exec` with `file_write`. This example changes none of those checks.
