@@ -1,23 +1,55 @@
 # Antigravity CLI: ask about a trusted project
 
-Use `agy-cli__ask(prompt)` for explanations, design comparisons and implementation plans. It sends one question using [AGY headless mode](https://antigravity.google/docs/cli/headless/) and returns the CLI’s default text output. The skill does not override your model, reasoning effort or execution mode. If no mode is configured, AGY 1.5.7+ uses auto where available; workspace edits and some commands can then proceed without prompting. A request for an explanation is not a read-only guarantee.
+Ask Antigravity to compare approaches or explain code in the agent’s trusted workspace. `agy-cli__ask(prompt)` returns the CLI’s text output. **This delegates a CLI run, not a read-only question.**
 
-Approve this as a **delegated AGY run**. ZeroClaw checks the executable at launch; it does not individually approve AGY’s own actions. Depending on its configuration, AGY may use file or terminal tools, read or write files, contact integrations such as MCP, or retain local and provider-side state. Native mode runs with the OS user’s access, not just access to the current directory. Don’t use a native run for untrusted inputs, repositories or shared-channel traffic. Use a trusted, non-sensitive checkout whose contents may be sent to the provider. An empty directory reduces incidental context but does not provide isolation.
+## Before use
 
-The manifest runs the installed `agy` CLI (CLI reference checked with 1.5.18). Keep launch approval supervised. The operator may see only the tool name and prompt at approval: establish the workspace and sharing scope first. Authentication stays with the CLI. Bubblewrap is optional; selecting it does not grant credentials or egress. Never fall back silently.
+This community draft needs the [literal argument executor in ZeroClaw #12744](https://github.com/zeroclaw-labs/zeroclaw/pull/12744) on native Unix. It is not available from the registry yet. The intended command **after acceptance** is `zeroclaw skills install agy-cli`. Review [the instructions](SKILL.md) and [the executable manifest](SKILL.toml) before installing. The skill does not install or authenticate Antigravity CLI.
 
-The complete invocation is `argv = ["agy", "-p", "{{prompt}}"]`. ZeroClaw passes the prompt as one argument without a shell. AGY interprets it normally, so a leading slash may invoke a command or expand a skill. Only approve that when intended. The skill does not set AGY’s terminal sandbox; ZeroClaw’s own sandbox and approval policy still apply. Don’t put credentials in the prompt: argv is subject to OS size limits and may be visible to local process inspection.
+Install a trusted `agy` launcher. In the **agent’s existing risk profile**, add the binding below. Replace `my_profile` and the path. If the table already exists, add just the key; keep other grants intact.
 
-Set persistent preferences such as the model in AGY itself. This tool accepts a prompt, not arbitrary CLI flags.
+```toml
+[risk_profiles.my_profile.skill_executable_grants]
+agy-cli__ask = "/usr/local/bin/agy"
+```
 
-The skill allows up to one hour per invocation (`timeout_secs = 3600`). This is a wall-clock limit, not an inactivity timer. A shorter caller or channel turn limit can still end the run first. Timing out does not undo completed edits or external actions. AGY may still return an answer after a tool action was denied; verify cited evidence when the answer depends on reading a file.
+- **Upgrading from the earlier draft?** Configure this grant for the new build before first use. Listing `agy` in `allowed_commands`, even with `*`, does not grant execution. Seeing a tool listed does not mean it can launch.
+- **Check the installation.** Keep `agy` in the manifest. The [executor](https://github.com/zeroclaw-labs/zeroclaw/blob/79fcdbb2389085d61a614efee524fd9c6746c207/docs/book/src/tools/skills.md#pass-text-as-one-executable-argument) resolves the granted absolute path, not a `PATH` lookup. Its last component must be `agy`. A symlink may resolve to `agy`, `agy-1.2.3` or `1.2.3` (illustrative dotted versions), not an arbitrary alias. Trust the registered skill, launcher, target, directories, dependencies and updater; do not grant an installation the agent can replace. A path does not pin file contents. The key identifies a registered name, not a signed package; review replacements and updates before use.
+- **Approval is separate.** Require per-call approval for `agy-cli__ask` in supervised use. Confirm the task, workspace and material allowed to leave the machine. For mandatory prompts, add the tool name to `always_ask` in the parent `[risk_profiles.my_profile]` table, not inside the grants table. Preserve existing entries. The grant alone does not provide approval, and ZeroClaw does not approve each downstream CLI action.
 
-## Trying this draft
+## What runs
 
-This is a proposed community skill, not a published install. It requires the literal `argv` executor from [ZeroClaw PR #12744](https://github.com/zeroclaw-labs/zeroclaw/pull/12744). Install `agy` on the ZeroClaw service’s trusted `PATH` and explicitly list `"agy"` in `allowed_commands`; a wildcard or a path-only grant does not authorize the bare name. Core rejects a launcher if its resolved filename differs from `agy` (for example, a symlink to a differently named script). Require one-time operator approval for `agy-cli__ask`; installing the package alone does not configure that approval. Use a CLI account and provider plan that support your intended use. The package neither installs a CLI nor provisions credentials.
+```toml
+argv = ["agy", "-p", "{{prompt}}"]
+timeout_secs = 3600
+```
 
-Example: “Use `agy-cli__ask` to compare two approaches in the named public checkout. Return a plan; make no edits.” Check for the response as the result of `agy-cli__ask`, not just as chat text. After registry acceptance, the intended install command is `zeroclaw skills install agy-cli`.
+This follows [Google’s single-prompt example](https://antigravity.google/docs/cli/headless/#run-a-single-prompt). AGY starts in the agent’s workspace. Naming a directory in the prompt does not switch to it. The configured model, effort, execution mode and terminal restrictions apply. A leading slash may invoke a command or expand a skill. In auto mode AGY can edit files or run commands without prompting again. A request for a plan does not force plan mode.
 
-**Permissions under discussion:** this package launches a local executable that contacts its model provider. The provider request may include context AGY gathers using its own tools. AGY can run commands and may write files; a plan request is not enforcement. The draft lists `web_fetch` conservatively for outbound network access because the registry does not currently distinguish provider-only traffic. It is not a request for arbitrary web access. The registry currently blocks this combination with `shell_exec` and does not accept `.toml` files. Do not disable those checks to install this example.
+[Google’s FAQ](https://antigravity.google/docs/faq/#can-i-use-antigravity-cli-headless-mode-from-another-harness-or-share-accounts) permits calling the unmodified `agy -p` CLI as a tool or subagent from another harness. It does not permit turning AGY into a raw model proxy for an external agent loop or sharing, pooling or reselling individual entitlements across users.
 
-For intended headless use, check the [Antigravity CLI FAQ](https://antigravity.google/docs/faq/). A successful test with a signed-in CLI is not evidence of plan eligibility or provider endorsement.
+ZeroClaw passes the prompt as one argument without a shell. Never put credentials in arguments; other local processes may see them. Calls are synchronous. The one-hour wall-clock limit is not an idle timer; the channel may stop waiting sooner. A timeout does not undo earlier actions.
+
+## Check one call
+
+Use a trusted, non-sensitive sample project with the named files. Example inputs for `agy-cli__ask`:
+
+```json
+{
+  "prompt": "In this approved sample workspace, compare empty-input handling in src/parser.rs with the expectation in tests/parser.rs. Cite both files. Do not edit files."
+}
+```
+
+**Answer returned:** Verify the references in the tool result and inspect the tree for changes. A no-edit request is an instruction, not enforcement.
+
+**Launch denied:** Check the tool key, launcher and sandbox in the active profile. Do not broaden shell permissions.
+
+**CLI reports a login error:** The process started. Check the account available to the service user. The executor filters the environment; do not assume exported API keys are forwarded.
+
+## Access and registry status
+
+The two supported choices are explicit native execution without an OS sandbox and Bubblewrap. Native mode gives the CLI the service user’s access, not just the working directory. Do not use it with untrusted projects or requests. Bubblewrap requires the resolved executable, dependencies and agent workspace to be visible inside the sandbox. It adds no host mounts for the skill and blocks external networking, so do not expect an online provider reply. Do not retry with weaker protections.
+
+The draft declares `shell_exec` for launching the CLI and possible commands, `file_read` and `file_write` for project access and local state, and `web_fetch` to disclose outbound provider traffic. Configured tools can share additional context. These declarations do not confine the CLI.
+
+The registry’s [file policy](https://github.com/zeroclaw-labs/zeroclaw-skills/blob/20e92e0edb6f1fe24e4e116fdf00d7173f39c2a3/.github/workflows/security-scan.yml#L45-L71) excludes `SKILL.toml`. Its [permission checks](https://github.com/zeroclaw-labs/zeroclaw-skills/blob/20e92e0edb6f1fe24e4e116fdf00d7173f39c2a3/.github/workflows/security-scan.yml#L419-L457) also block `shell_exec` with `web_fetch` and `shell_exec` with `file_write`. This example changes none of those checks.
