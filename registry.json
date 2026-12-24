@@ -190,6 +190,16 @@
       "tags": ["Official"],
       "downloads": 0,
       "stars": 0
+    },
+    {
+      "name": "size-background-workers",
+      "version": "0.1.0",
+      "author": "primitivesystemsdev",
+      "description": "For a slow HTTP request or a burst of exports, decide whether to queue the work and how many parallel jobs can meet the delivery deadline.",
+      "category": "coding",
+      "tags": ["Community"],
+      "downloads": 0,
+      "stars": 0
     }
   ]
 }
