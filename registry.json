@@ -190,6 +190,18 @@
       "tags": ["Official"],
       "downloads": 0,
       "stars": 0
+    },
+    {
+      "name": "mary4beauty",
+      "version": "1.0.0",
+      "author": "pnetcloud",
+      "description": "Help customers of Mary4Beauty in Fellbach find current treatments, prices, first-visit information, directions, skincare articles and official booking links. Use for questions about the studio or its services.",
+      "category": "research",
+      "tags": [
+        "Community"
+      ],
+      "downloads": 0,
+      "stars": 0
     }
   ]
 }
